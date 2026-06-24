@@ -1,0 +1,188 @@
+@baseUrl = http://localhost:3000
+
+### 1. Реєстрація нового користувача (Іван)
+# @name registerIvan
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "password123",
+  "name": "Іван"
+}
+
+###
+
+### 2. Спроба реєстрації з наявним username (409)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "password123",
+  "name": "Іван"
+}
+
+###
+
+### 3. Реєстрація другого користувача (Петро) - для тестування ownership
+# @name registerPetro
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "petro_sydorenko",
+  "password": "password456",
+  "name": "Петро"
+}
+
+###
+
+### 4. Вхід користувача (Іван)
+# @name loginIvan
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "password123"
+}
+
+###
+
+### 5. Вхід з невірними даними (401)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "ivan_petrenko",
+  "password": "wrongpassword"
+}
+
+###
+
+# Зберігаємо токени Івана після входу
+@ivanAccessToken = {{loginIvan.response.body.accessToken}}
+@ivanRefreshToken = {{loginIvan.response.body.refreshToken}}
+
+### 6. Отримання профілю Івана (GET /auth/me)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{ivanAccessToken}}
+
+###
+
+### 7. Спроба отримати профіль без токена (401)
+GET {{baseUrl}}/auth/me
+
+###
+
+### 8. Оновлення токена (POST /auth/refresh через body)
+# @name refreshTokensBody
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{ivanRefreshToken}}"
+}
+
+###
+
+# Зберігаємо нові токени Івана
+@newIvanAccessToken = {{refreshTokensBody.response.body.accessToken}}
+@newIvanRefreshToken = {{refreshTokensBody.response.body.refreshToken}}
+
+### 9. Створення оголошення Іваном (успішно)
+# @name createIvanAnnouncement
+POST {{baseUrl}}/announcements
+Authorization: Bearer {{newIvanAccessToken}}
+Content-Type: application/json
+
+{
+  "title": "Продам дитячий велосипед",
+  "description": "Дитячий велосипед у чудовому стані, для віку 5-8 років, червоний колір.",
+  "price": 3500,
+  "category": "sale",
+  "contactInfo": "0959876543"
+}
+
+###
+
+@ivanAnnouncementId = {{createIvanAnnouncement.response.body.id}}
+
+### 10. Публічне отримання списку оголошень (без токена)
+GET {{baseUrl}}/announcements
+
+###
+
+### 11. Публічне отримання оголошення за ID (без токена)
+GET {{baseUrl}}/announcements/{{ivanAnnouncementId}}
+
+###
+
+# Тепер увійдемо як Петро для перевірки прав власності (ownership)
+### 12. Вхід користувача (Петро)
+# @name loginPetro
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "petro_sydorenko",
+  "password": "password456"
+}
+
+###
+
+@petroAccessToken = {{loginPetro.response.body.accessToken}}
+
+### 13. Спроба Петра оновити оголошення Івана (403 Forbidden)
+PATCH {{baseUrl}}/announcements/{{ivanAnnouncementId}}
+Authorization: Bearer {{petroAccessToken}}
+Content-Type: application/json
+
+{
+  "price": 3000
+}
+
+###
+
+### 14. Спроба Петра видалити оголошення Івана (403 Forbidden)
+DELETE {{baseUrl}}/announcements/{{ivanAnnouncementId}}
+Authorization: Bearer {{petroAccessToken}}
+
+###
+
+### 15. Успішне оновлення оголошення Іваном (власником)
+PATCH {{baseUrl}}/announcements/{{ivanAnnouncementId}}
+Authorization: Bearer {{newIvanAccessToken}}
+Content-Type: application/json
+
+{
+  "price": 3200
+}
+
+###
+
+### 16. Успішне видалення оголошення Іваном (власником)
+DELETE {{baseUrl}}/announcements/{{ivanAnnouncementId}}
+Authorization: Bearer {{newIvanAccessToken}}
+
+###
+
+### 17. Вихід із системи (logout) для Івана
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{newIvanAccessToken}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{newIvanRefreshToken}}"
+}
+
+###
+
+### 18. Спроба оновити токен після виходу (401 - токен інвалідовано в базі)
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{newIvanRefreshToken}}"
+}
